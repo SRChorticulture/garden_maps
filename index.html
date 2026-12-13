@@ -709,6 +709,13 @@ li button:focus-visible{outline:2px solid var(--ro);outline-offset:2px}
 body.embed header{display:none}
 .parcel{fill:#ED4D26;fill-opacity:.12;stroke:#ED4D26;stroke-width:2;filter:drop-shadow(0 0 3px rgba(237,77,38,.9));cursor:pointer}
 .glow.lot{fill-opacity:.3;stroke-width:4}
+.trail{stroke:#fff;stroke-width:2;stroke-opacity:.8;fill:none;stroke-linecap:round}
+.trail.gw{stroke:#C2C5E1;stroke-width:4.5;stroke-opacity:1;filter:drop-shadow(0 0 4px rgba(194,197,225,.95))}
+.trail.plan{stroke-dasharray:2 8}
+.trail.hot{stroke:#fff;stroke-width:6;filter:drop-shadow(0 0 6px #C2C5E1) drop-shadow(0 0 12px #C2C5E1)}
+.legend{margin-top:28px}
+.legend div{display:flex;align-items:center;gap:12px;font-size:13px;padding:6px 0}
+.legend svg{flex:none}
 .toggle{position:absolute;z-index:500;top:12px;right:12px;display:flex;background:var(--w);border:1px solid var(--k);border-radius:999px;overflow:hidden}
 .toggle button{all:unset;cursor:pointer;font-size:12px;padding:6px 12px}
 .toggle button.on{background:var(--k);color:var(--w)}
@@ -734,12 +741,22 @@ body.embed header{display:none}
     <p class="intro">Seven gardens we care for across Kennett Square. Hover to light one up. Click to open its garden page in Notion.</p>
     <div class="cap">Properties</div>
     <ol id="list"></ol>
+    <div class="legend">
+      <div class="cap">Trails</div>
+      <div><svg width="34" height="10"><line x1="2" y1="5" x2="32" y2="5" stroke="#9ea2c8" stroke-width="4.5" stroke-linecap="round"/></svg>Kennett Greenway</div>
+      <div><svg width="34" height="10"><line x1="2" y1="5" x2="32" y2="5" stroke="#9ea2c8" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="2 8"/></svg>Greenway, planned</div>
+      <div><svg width="34" height="10"><line x1="2" y1="5" x2="32" y2="5" stroke="#000" stroke-width="2" stroke-linecap="round"/></svg>Other trails (white on the map)</div>
+      <div><svg width="34" height="14"><rect x="3" y="2" width="28" height="10" fill="#ED4D26" fill-opacity=".15" stroke="#ED4D26" stroke-width="2"/></svg>Our property lines</div>
+    </div>
   </aside>
   <div class="mapwrap">
     <div id="map" role="application" aria-label="Aerial map of Kennett Square with SRC gardens"></div>
     <div class="toggle" role="group" aria-label="Map labels">
       <button id="lblOn" class="on" type="button">Street names</button>
       <button id="lblOff" type="button">Aerial only</button>
+    </div>
+    <div class="toggle" style="top:50px" role="group" aria-label="Trails">
+      <button id="trl" class="on" type="button" aria-pressed="true">Trails shown</button>
     </div>
   </div>
 </main>
@@ -809,6 +826,28 @@ if(upis.length){
 const on=document.getElementById('lblOn'),off=document.getElementById('lblOff');
 on.onclick=()=>{if(!map.hasLayer(labels))labels.addTo(map);on.classList.add('on');off.classList.remove('on')};
 off.onclick=()=>{map.removeLayer(labels);off.classList.add('on');on.classList.remove('on')};
+
+// Trails from the Kennett Trails Alliance "Find a Trail" map (Chester County Planning data).
+const CC='https://services.arcgis.com/G4S1dGvn7PIgYd6Y/arcgis/rest/services/';
+map.createPane('trails'); map.getPane('trails').style.zIndex=350;
+const trails=L.layerGroup().addTo(map);
+const box={xmin:-75.79,ymin:39.80,xmax:-75.63,ymax:39.89,spatialReference:{wkid:4326}};
+function loadTrails(svc,where,gw){
+  const qs=new URLSearchParams({where,geometry:JSON.stringify(box),geometryType:'esriGeometryEnvelope',inSR:'4326',spatialRel:'esriSpatialRelIntersects',outFields:'TRAIL_NAME,Status,SURFACE',outSR:'4326',maxAllowableOffset:'0.00002',f:'geojson'});
+  return fetch(CC+svc+'/FeatureServer/0/query?'+qs).then(r=>r.json()).then(gj=>{
+    L.geoJSON(gj,{pane:'trails',style:f=>({className:'trail'+(gw?' gw':'')+(gw&&f.properties.Status&&f.properties.Status!=='EXISTING'?' plan':'')}),
+      onEachFeature:(f,l)=>{
+        const p=f.properties||{}, planned=p.Status&&p.Status!=='EXISTING';
+        const label=(p.TRAIL_NAME||(gw?'Kennett Greenway':'Trail'))+(planned?' (planned)':'')+(p.SURFACE?' · '+p.SURFACE.toLowerCase():'');
+        l.bindTooltip(esc(label),{sticky:true,className:'tip'});
+        l.on('mouseover',()=>{const e=l.getElement();e&&e.classList.add('hot')});
+        l.on('mouseout',()=>{const e=l.getElement();e&&e.classList.remove('hot')});
+      }}).addTo(trails);
+  }).catch(()=>{});
+}
+loadTrails('Planning_Trails',"Status='EXISTING' AND DISPLAY='YES'",false).then(()=>loadTrails('Kennett_Greenway','1=1',true));
+const trl=document.getElementById('trl');
+trl.onclick=()=>{const on=!map.hasLayer(trails);on?trails.addTo(map):map.removeLayer(trails);trl.classList.toggle('on',on);trl.textContent=on?'Trails shown':'Trails hidden';trl.setAttribute('aria-pressed',on)};
 </script>
 </body>
 </html>
